@@ -123,7 +123,8 @@
       var SERVICES = {
         limpieza: { name: 'Limpieza dental', price: 'US$ 60' },
         blanqueamiento: { name: 'Blanqueamiento dental', price: 'US$ 120' },
-        ortodoncia: { name: 'Consulta de ortodoncia', price: 'US$ 40' }
+        ortodoncia: { name: 'Consulta de ortodoncia', price: 'US$ 40' },
+        urgencia: { name: 'Consulta de urgencia', price: 'US$ 40' }
       };
 
       // Slots: tomorrow and the day after, 4 times each
@@ -211,6 +212,22 @@
         botSay('Genial, elegí el día y la hora que te convengan para tu ' + SERVICES[state.service].name.toLowerCase() + ' (' + SERVICES[state.service].price + '):', chips);
       }
 
+      // Urgent slots: today and tomorrow, for pain / emergencies
+      function askSlotUrgent() {
+        state.service = 'urgencia';
+        state.stage = 'awaitSlot';
+        var chips = [];
+        var urgentDays = [new Date()];
+        var tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate() + 1);
+        urgentDays.push(tomorrow);
+        urgentDays.forEach(function (d) {
+          slotTimes.forEach(function (t) {
+            chips.push({ label: dayLabel(d) + ' · ' + t, value: 'slot|' + dayLabel(d) + ' ' + t });
+          });
+        });
+        botSay('Te doy un turno de <strong>urgencia</strong> lo antes posible — hoy o mañana — para tu consulta de urgencia (' + SERVICES.urgencia.price + '). Elegí el horario:', chips);
+      }
+
       function askName() {
         state.stage = 'awaitName';
         botSay('¡Listo! ¿A nombre de quién reservo el turno del ' + state.slot + '?');
@@ -237,6 +254,7 @@
           if (t.indexOf('limpieza') !== -1) state.service = 'limpieza';
           else if (t.indexOf('blanque') !== -1) state.service = 'blanqueamiento';
           else if (t.indexOf('ortodoncia') !== -1 || t.indexOf('ortodon') !== -1) state.service = 'ortodoncia';
+          else if (t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('duele') !== -1 || t.indexOf('dolor') !== -1 || t.indexOf('muela') !== -1) { askSlotUrgent(); return; }
           if (state.service) { askSlot(); return; }
           botSay('No te entendí bien 😅 Elegí uno de estos servicios:', [
             { label: 'Limpieza · US$ 60', value: 'limpieza' },
@@ -258,6 +276,13 @@
         }
 
         // Intent detection
+        if (t.indexOf('duele') !== -1 || t.indexOf('dolor') !== -1 || t.indexOf('muela') !== -1 || t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('emergencia') !== -1 || t.indexOf('hinch') !== -1 || t.indexOf('inflam') !== -1 || t.indexOf('sangra') !== -1 || t.indexOf('fractur') !== -1 || t.indexOf('rompi') !== -1) {
+          botSay('Lamento que te duela 😟 No te preocupes, te atendemos por <strong>urgencia</strong>. Si el dolor es muy fuerte, tenés hinchazón o fiebre, te recomiendo venir lo antes posible.<br><br>¿Querés que te dé un turno de urgencia para hoy o mañana? La consulta de urgencia cuesta US$ 40.', [
+            { label: 'Sí, turno de urgencia', value: 'urgencia' },
+            { label: 'Hablar con una persona', value: 'humano' }
+          ]);
+          return;
+        }
         if (t.indexOf('humano') !== -1 || t.indexOf('persona') !== -1 || t.indexOf('asesor') !== -1 || t.indexOf('alguien') !== -1) {
           state.stage = 'human';
           botSay('Claro, te paso con una persona del equipo 👩‍⚕️<br>Te responden en horario de atención (lunes a viernes, 9:00 a 17:00). Mientras tanto, si querés, dejame tu consulta escrita acá.', [
@@ -327,7 +352,7 @@
           ]);
           return;
         }
-        botSay('Puedo ayudarte con <strong>precios</strong>, <strong>turnos</strong> y <strong>horarios</strong>. ¿Qué necesitás?', [
+        botSay('Puedo ayudarte con <strong>precios</strong>, <strong>turnos</strong>, <strong>horarios</strong> y <strong>urgencias</strong>. ¿Qué necesitás?', [
           { label: 'Ver servicios y precios', value: 'precios' },
           { label: 'Agendar un turno', value: 'agendar' },
           { label: 'Hablar con una persona', value: 'humano' }
