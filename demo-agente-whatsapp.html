@@ -188,6 +188,11 @@
         return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
       }
 
+      // Pain / urgency keywords: toothache, swelling, bleeding, fracture, etc.
+      function isPain(t) {
+        return t.indexOf('duele') !== -1 || t.indexOf('dolor') !== -1 || t.indexOf('doli') !== -1 || t.indexOf('muela') !== -1 || t.indexOf('diente') !== -1 || t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('emergencia') !== -1 || t.indexOf('hinch') !== -1 || t.indexOf('inflam') !== -1 || t.indexOf('sangra') !== -1 || t.indexOf('fractur') !== -1 || t.indexOf('rompi') !== -1 || t.indexOf('caries') !== -1 || t.indexOf('sensibilid') !== -1;
+      }
+
       function priceListText() {
         return 'Estos son nuestros servicios y precios:<br>🦷 <strong>Limpieza dental</strong> — US$ 60<br>✨ <strong>Blanqueamiento dental</strong> — US$ 120<br>😁 <strong>Consulta de ortodoncia</strong> — US$ 40<br><br>¿Cuál te interesa? Te puedo agendar el turno ahora mismo.';
       }
@@ -228,6 +233,16 @@
         botSay('Te doy un turno de <strong>urgencia</strong> lo antes posible — hoy o mañana — para tu consulta de urgencia (' + SERVICES.urgencia.price + '). Elegí el horario:', chips);
       }
 
+      // Pain flow: empathise, ask how bad it is, then offer the urgent slot or a human
+      function painReply() {
+        state.stage = 'awaitPain';
+        botSay('Lamento que te duela 😟 No te preocupes, te atendemos por <strong>urgencia</strong>. Si el dolor es muy fuerte, tenés hinchazón o fiebre, vení lo antes posible.<br><br>¿Qué tan fuerte es el dolor?', [
+          { label: 'Me duele mucho', value: 'me duele mucho' },
+          { label: 'Es una molestia leve', value: 'es una molestia leve' },
+          { label: 'Hablar con una persona', value: 'humano' }
+        ]);
+      }
+
       function askName() {
         state.stage = 'awaitName';
         botSay('¡Listo! ¿A nombre de quién reservo el turno del ' + state.slot + '?');
@@ -249,12 +264,46 @@
         setChips([]);
         var t = norm(raw);
 
+        // The "Sí, turno de urgencia" chip sends the bare word 'urgencia':
+        // it must open the urgent slots, not loop back to the pain question.
+        if (t === 'urgencia') { askSlotUrgent(); return; }
+
+        // Pain / urgency always interrupts the booking flow: a message about
+        // pain typed while picking a slot (or a name) is not a slot or a name.
+        if (state.stage === 'awaitSlot' && isPain(t)) { painReply(); return; }
+        if (state.stage === 'awaitName' && (t.indexOf('duele') !== -1 || t.indexOf('muela') !== -1 || t.indexOf('diente') !== -1 || t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('emergencia') !== -1 || t.indexOf('hinch') !== -1 || t.indexOf('sangra') !== -1 || t.indexOf('fractur') !== -1)) { painReply(); return; }
+
         // Booking flow states take priority
+        if (state.stage === 'awaitPain') {
+          if (t.indexOf('mucho') !== -1 || t.indexOf('fuerte') !== -1 || t.indexOf('insoportable') !== -1 || t.indexOf('horrible') !== -1) { askSlotUrgent(); return; }
+          if (t.indexOf('leve') !== -1 || t.indexOf('molestia') !== -1 || t.indexOf('poco') !== -1) {
+            state.stage = 'start';
+            botSay('Gracias por contarme 🙂 Aunque sea leve, conviene que lo vea el dentista antes de que empeore. Mientras tanto, evitá lo muy frío o muy caliente en esa zona.<br><br>¿Querés un turno de urgencia para hoy o mañana? La consulta de urgencia cuesta US$ 40.', [
+              { label: 'Sí, turno de urgencia', value: 'urgencia' },
+              { label: 'Hablar con una persona', value: 'humano' }
+            ]);
+            return;
+          }
+          if (t.indexOf('humano') !== -1 || t.indexOf('persona') !== -1 || t.indexOf('asesor') !== -1) {
+            state.stage = 'human';
+            botSay('Claro, te paso con una persona del equipo 👩‍⚕️<br>Te responden en horario de atención (lunes a viernes, 9:00 a 17:00). Mientras tanto, si querés, dejame tu consulta escrita acá.', [
+              { label: 'Ver precios', value: 'precios' },
+              { label: 'Agendar un turno', value: 'agendar' }
+            ]);
+            return;
+          }
+          botSay('¿Me decís si es un dolor fuerte o más bien una molestia leve?', [
+            { label: 'Me duele mucho', value: 'me duele mucho' },
+            { label: 'Es una molestia leve', value: 'es una molestia leve' },
+            { label: 'Hablar con una persona', value: 'humano' }
+          ]);
+          return;
+        }
         if (state.stage === 'awaitService') {
           if (t.indexOf('limpieza') !== -1) state.service = 'limpieza';
           else if (t.indexOf('blanque') !== -1) state.service = 'blanqueamiento';
           else if (t.indexOf('ortodoncia') !== -1 || t.indexOf('ortodon') !== -1) state.service = 'ortodoncia';
-          else if (t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('duele') !== -1 || t.indexOf('dolor') !== -1 || t.indexOf('muela') !== -1) { askSlotUrgent(); return; }
+          else if (isPain(t)) { askSlotUrgent(); return; }
           if (state.service) { askSlot(); return; }
           botSay('No te entendí bien 😅 Elegí uno de estos servicios:', [
             { label: 'Limpieza · US$ 60', value: 'limpieza' },
@@ -276,11 +325,8 @@
         }
 
         // Intent detection
-        if (t.indexOf('duele') !== -1 || t.indexOf('dolor') !== -1 || t.indexOf('muela') !== -1 || t.indexOf('urgencia') !== -1 || t.indexOf('urgente') !== -1 || t.indexOf('emergencia') !== -1 || t.indexOf('hinch') !== -1 || t.indexOf('inflam') !== -1 || t.indexOf('sangra') !== -1 || t.indexOf('fractur') !== -1 || t.indexOf('rompi') !== -1) {
-          botSay('Lamento que te duela 😟 No te preocupes, te atendemos por <strong>urgencia</strong>. Si el dolor es muy fuerte, tenés hinchazón o fiebre, te recomiendo venir lo antes posible.<br><br>¿Querés que te dé un turno de urgencia para hoy o mañana? La consulta de urgencia cuesta US$ 40.', [
-            { label: 'Sí, turno de urgencia', value: 'urgencia' },
-            { label: 'Hablar con una persona', value: 'humano' }
-          ]);
+        if (isPain(t)) {
+          painReply();
           return;
         }
         if (t.indexOf('humano') !== -1 || t.indexOf('persona') !== -1 || t.indexOf('asesor') !== -1 || t.indexOf('alguien') !== -1) {
