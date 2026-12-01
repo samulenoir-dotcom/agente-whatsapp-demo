@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo: Agente de WhatsApp — Clínica Dental Aurora | Mesa</title>
+  <meta name="description" content="Demo simulada del agente de ventas de WhatsApp de Mesa para una clínica dental ficticia. Atendé, vendé y agendá turnos automáticamente." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#FFFFFF', cream: '#F6F5F1', ink: '#191C19', 'ink-soft': '#5A5E58', line: '#E3E0D8',
+            brand: { DEFAULT: '#0EA36B', deep: '#0A7F53' },
+          },
+          fontFamily: { display: ['Syne', 'sans-serif'], body: ['Manrope', 'sans-serif'] },
+        },
+      },
+    };
+  </script>
+  <style>
+    html { scroll-behavior: smooth; }
+    ::selection { background: #0EA36B; color: #fff; }
+    :focus-visible { outline: 3px solid #0EA36B; outline-offset: 3px; border-radius: 4px; }
+    body { font-family: 'Manrope', sans-serif; }
+    .chat-bg { background-color: #ECE5DD; background-image: radial-gradient(rgba(0,0,0,0.05) 1px, transparent 1px); background-size: 18px 18px; }
+    .bubble-in { background: #fff; border-radius: 12px 12px 12px 4px; box-shadow: 0 1px 1px rgba(0,0,0,0.12); }
+    .bubble-out { background: #D9FDD3; border-radius: 12px 12px 4px 12px; box-shadow: 0 1px 1px rgba(0,0,0,0.12); }
+    .chip { transition: background-color 150ms ease, color 150ms ease; }
+    .chip:hover { background: #0EA36B; color: #fff; border-color: #0EA36B; }
+    .typing-dot { width: 7px; height: 7px; border-radius: 9999px; background: #8696A0; display: inline-block; animation: typing 1.2s infinite; }
+    .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+    .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+    @keyframes typing { 0%, 60%, 100% { transform: translateY(0); opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
+    .msg-in { animation: fadeUp 220ms ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+    @media (prefers-reduced-motion: reduce) { .msg-in { animation: none; } .typing-dot { animation: none; } }
+  </style>
+</head>
+<body class="bg-cream text-ink font-body antialiased min-h-screen">
+
+  <header class="border-b border-line bg-white/90 backdrop-blur">
+    <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
+      <a href="index.html" class="font-display text-xl font-extrabold tracking-tight">Mesa</a>
+      <a href="agente-whatsapp.html" class="text-sm font-extrabold text-brand-deep hover:underline">← Volver al agente de WhatsApp</a>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+    <div class="mx-auto max-w-2xl text-center">
+      <p class="inline-block rounded-full bg-amber-100 px-4 py-1.5 text-xs font-extrabold uppercase tracking-wide text-amber-800">Demo simulada · sin IA real conectada</p>
+      <h1 class="mt-4 font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Probá el agente: escribile como un paciente</h1>
+      <p class="mt-3 text-base font-semibold text-ink-soft">Este es un ejemplo ficticio para la <strong class="text-ink">Clínica Dental Aurora</strong> (negocio ficticio, creado solo para la demo). El agente responde, muestra precios, agenda el turno y deriva a una persona cuando hace falta.</p>
+    </div>
+
+    <!-- Phone frame -->
+    <div class="mx-auto mt-10 w-full max-w-md overflow-hidden rounded-[2rem] border-[10px] border-ink bg-white shadow-2xl">
+      <!-- WhatsApp header -->
+      <div class="flex items-center gap-3 bg-[#075E54] px-4 py-3 text-white">
+        <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#128C7E] text-lg font-extrabold">A</div>
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-base font-extrabold leading-tight">Clínica Dental Aurora</p>
+          <p id="presence" class="text-xs font-semibold text-white/80">en línea · responde al instante</p>
+        </div>
+        <button id="resetBtn" type="button" class="rounded-lg border border-white/40 px-3 py-1.5 text-xs font-extrabold hover:bg-white/10" title="Reiniciar la conversación">Reiniciar</button>
+      </div>
+
+      <!-- Chat area -->
+      <div id="chat" class="chat-bg flex h-[430px] flex-col gap-2 overflow-y-auto px-3 py-4" aria-live="polite"></div>
+
+      <!-- Quick replies -->
+      <div id="chips" class="flex flex-wrap gap-2 border-t border-line bg-white px-3 py-2.5"></div>
+
+      <!-- Input -->
+      <form id="composer" class="flex items-center gap-2 border-t border-line bg-[#F0F2F5] px-3 py-2.5">
+        <input id="input" type="text" autocomplete="off" placeholder="Escribí tu mensaje…" class="min-w-0 flex-1 rounded-full border border-line bg-white px-4 py-2.5 text-sm font-semibold outline-none focus:border-brand" />
+        <button type="submit" class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#00A884] text-white hover:bg-[#008069]" aria-label="Enviar mensaje">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3.4 20.4l17.4-7.5c.81-.35.81-1.45 0-1.8L3.4 3.6c-.66-.29-1.39.2-1.39.91L2 9.12c0 .5.37.93.87.99L17 12 2.87 13.88c-.5.07-.87.5-.87 1l.01 4.61c0 .72.73 1.2 1.39.91z"/></svg>
+        </button>
+      </form>
+      <p class="border-t border-line bg-white px-4 py-2 text-center text-[11px] font-semibold text-ink-soft">Demo simulada de Mesa · Clínica Dental Aurora es un negocio ficticio</p>
+    </div>
+
+    <div class="mx-auto mt-10 grid max-w-3xl gap-4 sm:grid-cols-3">
+      <div class="rounded-2xl border border-line bg-white p-5">
+        <p class="font-display text-lg font-extrabold">1 · Atiende</p>
+        <p class="mt-1 text-sm font-semibold text-ink-soft">Responde al instante con precios, servicios y horarios, también de noche y el fin de semana.</p>
+      </div>
+      <div class="rounded-2xl border border-line bg-white p-5">
+        <p class="font-display text-lg font-extrabold">2 · Vende y agenda</p>
+        <p class="mt-1 text-sm font-semibold text-ink-soft">Responde objeciones, ofrece el turno y lo deja reservado en Google Calendar con confirmación.</p>
+      </div>
+      <div class="rounded-2xl border border-line bg-white p-5">
+        <p class="font-display text-lg font-extrabold">3 · Deriva a humano</p>
+        <p class="mt-1 text-sm font-semibold text-ink-soft">Cuando el paciente lo pide o el caso se complica, pasa la conversación a una persona del equipo.</p>
+      </div>
+    </div>
+
+    <div class="mt-10 text-center">
+      <a href="agente-whatsapp.html" class="inline-flex items-center justify-center rounded-lg bg-brand px-7 py-4 text-base font-extrabold text-white hover:bg-brand-deep">Quiero un agente así para mi negocio</a>
+      <a href="https://calendar.app.google/AKsqoZYm55JPzy9b7" target="_blank" rel="noopener" class="mt-3 block text-sm font-extrabold text-brand-deep hover:underline sm:ml-4 sm:mt-0 sm:inline-block">o agendá una llamada gratuita →</a>
+    </div>
+  </main>
+
+  <footer class="border-t border-line bg-white">
+    <p class="mx-auto max-w-6xl px-4 py-5 text-xs font-semibold text-ink-soft sm:px-6">© <span id="year">2026</span> Mesa · Samuel, Mesa</p>
+  </footer>
+
+  <script>
+    (function () {
+      'use strict';
+      document.getElementById('year').textContent = new Date().getFullYear();
+
+      var chat = document.getElementById('chat');
+      var chipsBox = document.getElementById('chips');
+      var form = document.getElementById('composer');
+      var input = document.getElementById('input');
+
+      var SERVICES = {
+        limpieza: { name: 'Limpieza dental', price: 'US$ 60' },
+        blanqueamiento: { name: 'Blanqueamiento dental', price: 'US$ 120' },
+        ortodoncia: { name: 'Consulta de ortodoncia', price: 'US$ 40' }
+      };
+
+      // Slots: tomorrow and the day after, 4 times each
+      function dayLabel(d) {
+        var days = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+        var months = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+        return days[d.getDay()] + ' ' + d.getDate() + ' ' + months[d.getMonth()];
+      }
+      var slotTimes = ['10:00', '11:30', '16:00', '17:30'];
+      var slotDays = [];
+      for (var i = 1; i <= 2; i++) {
+        var d = new Date(); d.setDate(d.getDate() + i);
+        slotDays.push(d);
+      }
+
+      var state = { stage: 'start', service: null, slot: null, name: null };
+
+      function timeNow() {
+        var d = new Date();
+        return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+      }
+      function scrollDown() { chat.scrollTop = chat.scrollHeight; }
+
+      function addMsg(text, from) {
+        var wrap = document.createElement('div');
+        wrap.className = 'msg-in flex ' + (from === 'me' ? 'justify-end' : 'justify-start');
+        var bubble = document.createElement('div');
+        bubble.className = 'max-w-[80%] px-3 py-2 text-sm font-semibold leading-snug ' + (from === 'me' ? 'bubble-out' : 'bubble-in');
+        bubble.innerHTML = text + ' <span class="ml-1 whitespace-nowrap text-[10px] font-semibold text-ink-soft/70">' + timeNow() + '</span>';
+        wrap.appendChild(bubble);
+        chat.appendChild(wrap);
+        scrollDown();
+      }
+
+      function showTyping(cb, delay) {
+        var wrap = document.createElement('div');
+        wrap.className = 'msg-in flex justify-start';
+        wrap.innerHTML = '<div class="bubble-in flex items-center gap-1 px-4 py-3"><span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span></div>';
+        chat.appendChild(wrap);
+        scrollDown();
+        setTimeout(function () { wrap.remove(); cb(); }, delay || 1100);
+      }
+
+      function botSay(text, chips, delay) {
+        showTyping(function () { addMsg(text, 'bot'); setChips(chips || []); }, delay);
+      }
+
+      function setChips(list) {
+        chipsBox.innerHTML = '';
+        list.forEach(function (c) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'chip rounded-full border border-brand px-3 py-1.5 text-xs font-extrabold text-brand-deep';
+          b.textContent = c.label;
+          b.addEventListener('click', function () { handleUser(c.value || c.label, c); });
+          chipsBox.appendChild(b);
+        });
+      }
+
+      function norm(s) {
+        return (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      }
+
+      function priceListText() {
+        return 'Estos son nuestros servicios y precios:<br>🦷 <strong>Limpieza dental</strong> — US$ 60<br>✨ <strong>Blanqueamiento dental</strong> — US$ 120<br>😁 <strong>Consulta de ortodoncia</strong> — US$ 40<br><br>¿Cuál te interesa? Te puedo agendar el turno ahora mismo.';
+      }
+
+      function askService() {
+        state.stage = 'awaitService';
+        botSay('Perfecto, ¿para qué servicio querés el turno?', [
+          { label: 'Limpieza · US$ 60', value: 'limpieza' },
+          { label: 'Blanqueamiento · US$ 120', value: 'blanqueamiento' },
+          { label: 'Ortodoncia · US$ 40', value: 'ortodoncia' }
+        ]);
+      }
+
+      function askSlot() {
+        state.stage = 'awaitSlot';
+        var chips = [];
+        slotDays.forEach(function (d) {
+          slotTimes.forEach(function (t) {
+            chips.push({ label: dayLabel(d) + ' · ' + t, value: 'slot|' + dayLabel(d) + ' ' + t });
+          });
+        });
+        botSay('Genial, elegí el día y la hora que te convengan para tu ' + SERVICES[state.service].name.toLowerCase() + ' (' + SERVICES[state.service].price + '):', chips);
+      }
+
+      function askName() {
+        state.stage = 'awaitName';
+        botSay('¡Listo! ¿A nombre de quién reservo el turno del ' + state.slot + '?');
+      }
+
+      function confirmBooking() {
+        state.stage = 'done';
+        botSay('¡Turno confirmado, ' + state.name + '! 🎉<br><br>📅 <strong>' + SERVICES[state.service].name + '</strong> — ' + SERVICES[state.service].price + '<br>🕐 ' + state.slot + '<br><br>Te llega la confirmación por WhatsApp y el turno queda agendado en Google Calendar. Si necesitás cambiarlo, escribime acá mismo. ¿Te ayudo en algo más?', [
+          { label: 'Ver precios', value: 'precios' },
+          { label: 'Hablar con una persona', value: 'humano' },
+          { label: 'Gracias, eso es todo', value: 'gracias' }
+        ]);
+      }
+
+      function handleUser(text, chip) {
+        var raw = (text || '').trim();
+        if (!raw) return;
+        addMsg(escapeHtml(raw), 'me');
+        setChips([]);
+        var t = norm(raw);
+
+        // Booking flow states take priority
+        if (state.stage === 'awaitService') {
+          if (t.indexOf('limpieza') !== -1) state.service = 'limpieza';
+          else if (t.indexOf('blanque') !== -1) state.service = 'blanqueamiento';
+          else if (t.indexOf('ortodoncia') !== -1 || t.indexOf('ortodon') !== -1) state.service = 'ortodoncia';
+          if (state.service) { askSlot(); return; }
+          botSay('No te entendí bien 😅 Elegí uno de estos servicios:', [
+            { label: 'Limpieza · US$ 60', value: 'limpieza' },
+            { label: 'Blanqueamiento · US$ 120', value: 'blanqueamiento' },
+            { label: 'Ortodoncia · US$ 40', value: 'ortodoncia' }
+          ]);
+          return;
+        }
+        if (state.stage === 'awaitSlot') {
+          if (raw.indexOf('slot|') === 0) { state.slot = raw.slice(5); askName(); return; }
+          botSay('Elegí un horario de la lista tocando una de las opciones 👆', []);
+          askSlot();
+          return;
+        }
+        if (state.stage === 'awaitName') {
+          state.name = raw.split(' ').map(function (w) { return w.charAt(0).toUpperCase() + w.slice(1); }).join(' ');
+          confirmBooking();
+          return;
+        }
+
+        // Intent detection
+        if (t.indexOf('humano') !== -1 || t.indexOf('persona') !== -1 || t.indexOf('asesor') !== -1 || t.indexOf('alguien') !== -1) {
+          state.stage = 'human';
+          botSay('Claro, te paso con una persona del equipo 👩‍⚕️<br>Te responden en horario de atención (lunes a viernes, 9:00 a 17:00). Mientras tanto, si querés, dejame tu consulta escrita acá.', [
+            { label: 'Ver precios', value: 'precios' },
+            { label: 'Agendar un turno', value: 'agendar' }
+          ]);
+          return;
+        }
+        if (t.indexOf('precio') !== -1 || t.indexOf('costo') !== -1 || t.indexOf('cuesta') !== -1 || t.indexOf('vale') !== -1 || t.indexOf('servicio') !== -1) {
+          botSay(priceListText(), [
+            { label: 'Agendar un turno', value: 'agendar' },
+            { label: 'Hablar con una persona', value: 'humano' }
+          ]);
+          return;
+        }
+        if (t.indexOf('limpieza') !== -1) {
+          botSay('La <strong>limpieza dental</strong> cuesta <strong>US$ 60</strong> y dura unos 45 minutos. ¿Querés que te agende un turno?', [
+            { label: 'Sí, agendar', value: 'agendar limpieza' },
+            { label: 'Ver todos los precios', value: 'precios' }
+          ]);
+          return;
+        }
+        if (t.indexOf('blanque') !== -1) {
+          botSay('El <strong>blanqueamiento dental</strong> cuesta <strong>US$ 120</strong>, en una sola sesión de 1 hora. ¿Querés que te agende un turno?', [
+            { label: 'Sí, agendar', value: 'agendar blanqueamiento' },
+            { label: 'Ver todos los precios', value: 'precios' }
+          ]);
+          return;
+        }
+        if (t.indexOf('ortodoncia') !== -1 || t.indexOf('ortodon') !== -1 || t.indexOf('brackets') !== -1) {
+          botSay('La <strong>consulta de ortodoncia</strong> cuesta <strong>US$ 40</strong>. En la consulta evaluamos tu caso y te armamos el plan. ¿Querés agendarla?', [
+            { label: 'Sí, agendar', value: 'agendar ortodoncia' },
+            { label: 'Ver todos los precios', value: 'precios' }
+          ]);
+          return;
+        }
+        if (t.indexOf('agendar') !== -1 || t.indexOf('turno') !== -1 || t.indexOf('reserva') !== -1 || t.indexOf('cita') !== -1 || t.indexOf('reservar') !== -1) {
+          if (t.indexOf('limpieza') !== -1) { state.service = 'limpieza'; askSlot(); return; }
+          if (t.indexOf('blanque') !== -1) { state.service = 'blanqueamiento'; askSlot(); return; }
+          if (t.indexOf('ortodoncia') !== -1) { state.service = 'ortodoncia'; askSlot(); return; }
+          askService();
+          return;
+        }
+        if (t.indexOf('caro') !== -1 || t.indexOf('costoso') !== -1 || t.indexOf('mucho') !== -1 || t.indexOf('descuento') !== -1 || t.indexOf('oferta') !== -1) {
+          botSay('Te entiendo, es una inversión en tu salud 🙂 La limpieza (US$ 60) incluye revisión completa y te deja la boca al día por meses. Si querés empezar por lo básico, la consulta de ortodoncia es US$ 40 y ahí te decimos exactamente qué necesitás, sin compromiso. ¿Te agendo una consulta?', [
+            { label: 'Sí, agendar consulta', value: 'agendar ortodoncia' },
+            { label: 'Ver todos los precios', value: 'precios' }
+          ]);
+          return;
+        }
+        if (t.indexOf('horario') !== -1 || t.indexOf('atienden') !== -1 || t.indexOf('abierto') !== -1 || t.indexOf('direccion') !== -1 || t.indexOf('ubicacion') !== -1 || t.indexOf('donde') !== -1) {
+          botSay('Atendemos de lunes a viernes de 9:00 a 18:00 y sábados de 9:00 a 13:00. Yo estoy disponible las 24 h para agendarte 😊 ¿Querés un turno?', [
+            { label: 'Agendar un turno', value: 'agendar' },
+            { label: 'Ver precios', value: 'precios' }
+          ]);
+          return;
+        }
+        if (t.indexOf('gracias') !== -1 || t.indexOf('eso es todo') !== -1 || t.indexOf('chau') !== -1 || t.indexOf('adios') !== -1) {
+          botSay('¡De nada! 😊 Cuando quieras, escribime acá y te ayudo con precios o turnos. ¡Que tengas lindo día!', []);
+          return;
+        }
+        if (t.indexOf('hola') !== -1 || t.indexOf('buenas') !== -1 || t.indexOf('buen dia') !== -1) {
+          botSay('¡Hola! 👋 Soy el asistente de la Clínica Dental Aurora. Puedo ayudarte con precios, turnos y horarios. ¿Qué necesitás?', [
+            { label: 'Ver servicios y precios', value: 'precios' },
+            { label: 'Agendar un turno', value: 'agendar' },
+            { label: 'Hablar con una persona', value: 'humano' }
+          ]);
+          return;
+        }
+        botSay('Puedo ayudarte con <strong>precios</strong>, <strong>turnos</strong> y <strong>horarios</strong>. ¿Qué necesitás?', [
+          { label: 'Ver servicios y precios', value: 'precios' },
+          { label: 'Agendar un turno', value: 'agendar' },
+          { label: 'Hablar con una persona', value: 'humano' }
+        ]);
+      }
+
+      function escapeHtml(s) {
+        return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      }
+
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var v = input.value;
+        input.value = '';
+        handleUser(v);
+        input.focus();
+      });
+
+      function start() {
+        state = { stage: 'start', service: null, slot: null, name: null };
+        chat.innerHTML = '';
+        botSay('¡Hola! 👋 Soy el asistente virtual de la <strong>Clínica Dental Aurora</strong>. Atiendo las 24 h: puedo contarte precios, agendarte un turno o pasarte con una persona del equipo.<br><br>¿Qué necesitás hoy?', [
+          { label: 'Ver servicios y precios', value: 'precios' },
+          { label: 'Agendar un turno', value: 'agendar' },
+          { label: 'Hablar con una persona', value: 'humano' }
+        ], 900);
+      }
+
+      document.getElementById('resetBtn').addEventListener('click', start);
+      start();
+    })();
+  </script>
+</body>
+</html>
